@@ -30,6 +30,12 @@ function openValidationTab() {
   });
 }
 
+function captureFeedbackOpen(): Array<Record<string, unknown>> {
+  const seen: Array<Record<string, unknown>> = [];
+  window.addEventListener("xsdv:open-feedback", (e) => seen.push((e as CustomEvent).detail));
+  return seen;
+}
+
 describe("ValidationPanel", () => {
   beforeEach(() => {
     useSelection.getState().clearSchema();
@@ -138,6 +144,12 @@ describe("ValidationPanel", () => {
     expect(
       screen.getByText(/greater than the maximum allowed/i),
     ).toBeInTheDocument();
+    const opened = captureFeedbackOpen();
+    await userEvent.click(screen.getByRole("button", { name: "Result looks wrong? Tell us" }));
+    expect(opened.at(-1)).toEqual({
+      topic: "validation result",
+      errorDetail: "The value '200' is greater than the maximum allowed.",
+    });
     // ±1 window around line 3 => lines 2,3,4 rendered
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();

@@ -72,6 +72,12 @@ function respondWithParameters() {
   });
 }
 
+function captureFeedbackOpen(): Array<Record<string, unknown>> {
+  const seen: Array<Record<string, unknown>> = [];
+  window.addEventListener("xsdv:open-feedback", (e) => seen.push((e as CustomEvent).detail));
+  return seen;
+}
+
 describe("SampleXmlDialog", () => {
   it("stays closed until asked, then fetches and shows the sample", async () => {
     respondWith("<Person>\n  <FirstName>string</FirstName>\n</Person>");
@@ -144,6 +150,12 @@ describe("SampleXmlDialog", () => {
     const status = await screen.findByRole("status");
     await waitFor(() => expect(status).toHaveTextContent("Not schema-valid: 1 validation error"));
     expect(status).toHaveTextContent("line 2: Missing child element(s)");
+    const opened = captureFeedbackOpen();
+    await userEvent.click(screen.getByRole("button", { name: "Sample not what you expected? Tell us" }));
+    expect(opened.at(-1)).toEqual({
+      topic: "sample XML for Person",
+      errorDetail: "Missing child element(s). Expected is ( Name ).",
+    });
     await userEvent.click(screen.getByRole("button", { name: "Show in Validation tab" }));
     expect(useSelection.getState().activeTab).toBe("validation");
     expect(useSelection.getState().validationResult?.errors).toHaveLength(1);

@@ -13,7 +13,12 @@ interface Props {
   repair?: { label: string; onClick: () => void };
 }
 
-export function openFeedback(detail: { errorDetail?: string; schemaName?: string } = {}) {
+/**
+ * Open the feedback dialog. `errorDetail` is the error the visitor is looking at; `topic` says
+ * what the feedback is about when there is no error ("sample XML for Order"). Either one is
+ * shown in the dialog and sent as `error_detail`.
+ */
+export function openFeedback(detail: { errorDetail?: string; schemaName?: string; topic?: string } = {}) {
   window.dispatchEvent(new CustomEvent("xsdv:open-feedback", { detail }));
 }
 

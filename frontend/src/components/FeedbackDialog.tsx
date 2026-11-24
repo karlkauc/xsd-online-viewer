@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, sendFeedback } from "../api/client";
+import { ApiError, pingFeature, sendFeedback } from "../api/client";
 import { useSelection } from "../stores/selectionStore";
 
 interface OpenDetail {
   errorDetail?: string;
   schemaName?: string;
+  /** What the feedback is about when there is no error, e.g. "sample XML for Order". */
+  topic?: string;
 }
 
 type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };
@@ -29,6 +31,8 @@ export function FeedbackDialog() {
       setContext((event as CustomEvent<OpenDetail>).detail ?? {});
       setStatus({ kind: "idle" });
       setOpen(true);
+      // Opened, whether sent or not: no message since launch, so is the dialog even reached?
+      pingFeature("feedback_open");
     };
     window.addEventListener("xsdv:open-feedback", onOpen);
     return () => window.removeEventListener("xsdv:open-feedback", onOpen);
@@ -49,7 +53,7 @@ export function FeedbackDialog() {
         email: email.trim() || undefined,
         page: window.location.pathname,
         schema_name: context.schemaName ?? model?.files.find((f) => f.relationship === "main")?.filename,
-        error_detail: context.errorDetail,
+        error_detail: context.errorDetail ?? context.topic,
         website,
       });
       setStatus({ kind: "sent" });
@@ -63,7 +67,8 @@ export function FeedbackDialog() {
 
   return (
     <div
-      className="fixed inset-0 bg-black/30 flex items-start justify-center pt-[10vh] px-4 z-50"
+      // Above the sample dialog (z-50), which offers feedback too.
+      className="fixed inset-0 bg-black/30 flex items-start justify-center pt-[10vh] px-4 z-[60]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -107,6 +112,9 @@ export function FeedbackDialog() {
               void submit();
             }}
           >
+            {context.topic && (
+              <p className="mb-2 text-xs text-slate-500 dark:text-slate-400 break-words">About: {context.topic}</p>
+            )}
             {context.errorDetail && (
               <p className="mb-2 text-xs font-mono text-slate-500 dark:text-slate-400 break-words">
                 Error attached: {context.errorDetail}

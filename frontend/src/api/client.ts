@@ -349,7 +349,8 @@ export type FeatureName =
   | "search_open"
   | "app_open"
   | "example_load"
-  | "fundsxml_latest";
+  | "fundsxml_latest"
+  | "feedback_open";
 
 const pingedFeatures = new Set<FeatureName>();
 

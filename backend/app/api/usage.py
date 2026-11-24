@@ -34,8 +34,17 @@ async def record_share(request: Request, source: str = Query("url", max_length=3
 # app_open: the SPA started in a browser (once per page load) — the funnel's denominator, which
 # page_view (served shell, also link previews and crawlers that run no JS) cannot give.
 # example_load / fundsxml_latest: the start page's one-click schemas, to tell them from picks.
+# feedback_open: the feedback dialog opened (sent or not; a sent one is a row in `feedback`).
 FEATURE_NAMES = frozenset(
-    {"diagram_png", "diagram_svg", "search_open", "app_open", "example_load", "fundsxml_latest"}
+    {
+        "diagram_png",
+        "diagram_svg",
+        "search_open",
+        "app_open",
+        "example_load",
+        "fundsxml_latest",
+        "feedback_open",
+    }
 )
 
 

@@ -9,6 +9,7 @@ import {
 import { useSelection } from "../../stores/selectionStore";
 import { withSchemaRetry } from "../../lib/schemaSession";
 import { DesktopAppCard } from "../DesktopAppCard";
+import { openFeedback } from "../UploadError";
 import type { ValidationErrorItem } from "../../types/schema";
 
 type Mode = "file" | "text" | "url";
@@ -341,6 +342,20 @@ export function ValidationPanel() {
                   <ErrorCard key={i} error={err} />
                 ))}
               </ul>
+            )}
+
+            {!result.is_valid && (
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                <button
+                  type="button"
+                  className="text-accent hover:underline"
+                  onClick={() =>
+                    openFeedback({ topic: "validation result", errorDetail: result.errors[0]?.message })
+                  }
+                >
+                  Result looks wrong? Tell us
+                </button>
+              </p>
             )}
           </div>
         )}

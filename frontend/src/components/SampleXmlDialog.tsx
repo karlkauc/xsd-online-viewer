@@ -10,6 +10,7 @@ import { HANDOFF_UNSUPPORTED_HINT, handoffSupported, openInXmlViewer } from "../
 import { fetchSchemaBundle } from "../lib/schemaBundle";
 import { computeRootElements } from "../lib/rootElements";
 import { DesktopAppCard } from "./DesktopAppCard";
+import { openFeedback } from "./UploadError";
 import type { ValidationResponse } from "../types/schema";
 
 type Validation =
@@ -432,6 +433,26 @@ export function SampleXmlDialog() {
           )}
         </div>
         <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800">
+          {xml !== null && (
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                className="text-accent hover:underline"
+                onClick={() =>
+                  openFeedback({
+                    topic: `sample XML for ${request.name}`,
+                    // The generator's own check found errors: the likeliest thing to report.
+                    errorDetail:
+                      validation?.status === "done" && !validation.result.is_valid
+                        ? validation.result.errors[0]?.message
+                        : undefined,
+                  })
+                }
+              >
+                Sample not what you expected? Tell us
+              </button>
+            </p>
+          )}
           <DesktopAppCard variant="inline">
             Need realistic values, several files at once, or reusable generation profiles? Profiled
             XML generation from this schema is built into the free desktop app:

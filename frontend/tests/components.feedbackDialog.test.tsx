@@ -36,7 +36,8 @@ describe("FeedbackDialog", () => {
     await userEvent.type(screen.getByPlaceholderText(/What happened/), "The diagram is empty");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/feedback was sent/);
-    const [url, init] = fetchMock.mock.calls[0];
+    // The first call is the feedback_open ping.
+    const [url, init] = fetchMock.mock.calls.find(([u]) => u === "/api/feedback")!;
     expect(url).toBe("/api/feedback");
     const body = JSON.parse((init as RequestInit).body as string);
     expect(body).toMatchObject({ message: "The diagram is empty", schema_name: "s.xsd", error_detail: "boom", website: "" });
@@ -55,6 +56,28 @@ describe("FeedbackDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/not configured/);
     expect(screen.getByPlaceholderText(/What happened/)).toHaveValue("hi");
+  });
+
+  it("counts each opening, sent or not", () => {
+    render(<FeedbackDialog />);
+    open();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/usage/feature?name=feedback_open",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("shows what the feedback is about and sends it when there is no error", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204 });
+    render(<FeedbackDialog />);
+    open({ topic: "sample XML for Order" });
+    expect(screen.getByText("About: sample XML for Order")).toBeInTheDocument();
+    expect(screen.queryByText(/Error attached/)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText(/What happened/), "Order needs a date");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText(/feedback was sent/);
+    const [, init] = fetchMock.mock.calls.find(([u]) => u === "/api/feedback")!;
+    expect(JSON.parse((init as RequestInit).body as string).error_detail).toBe("sample XML for Order");
   });
 
   it("closes on Escape", async () => {
