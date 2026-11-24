@@ -2036,7 +2036,9 @@ def _repair_for_assertion(
             return True
         _write(first, one)
         _write(second, other)
-    return _repair_by_literals(ctx, assertion, node, holds)
+    return _repair_by_literals(ctx, assertion, node, holds) or _repair_in_descendants(
+        ctx, assertion, node, holds
+    )
 
 
 def _repair_by_literals(
@@ -2051,21 +2053,9 @@ def _repair_by_literals(
     options: dict[tuple[etree._Element, str | None], list[str]] = {}
     slots = [(node, tag) for tag in node.attrib] + [(node, None)] + [(child, None) for child in node]
     for slot in slots:
-        spec = ctx.value_specs.get(slot)
-        if spec is None or (slot[1] is None and len(slot[0])):
-            continue
-        local, facets = spec
-        if local in _ASSERTION_FIXED_TYPES or local not in _BUILTIN_VALUES:
-            continue
-        checker = None if local in _UNCHECKED_TYPES else _value_checker(local, _checkable(facets))
-        current = _read(slot) or ""
-        values = [
-            value
-            for value in _unique(_test_candidates([assertion.test], local, current, plain=True))
-            if value != current and (checker is None or _accepts(checker, value))
-        ]
+        values = _literal_values(ctx, assertion, slot)
         if values:
-            options[slot] = values[:_LITERALS_PER_SLOT]
+            options[slot] = values
         if len(options) == _LITERAL_SLOTS:
             break
     tries = 0
@@ -2096,6 +2086,87 @@ def _repair_by_literals(
 _LITERAL_SLOTS = 6
 _LITERALS_PER_SLOT = 8
 _LITERAL_PAIRS = 150
+
+
+def _literal_values(
+    ctx: _Context, assertion: Assertion, slot: tuple[etree._Element, str | None]
+) -> list[str]:
+    """Values the test names that ``slot``'s own type accepts, other than the current one."""
+    spec = ctx.value_specs.get(slot)
+    if spec is None or (slot[1] is None and len(slot[0])):
+        return []
+    local, facets = spec
+    if local in _ASSERTION_FIXED_TYPES or local not in _BUILTIN_VALUES:
+        return []
+    checker = None if local in _UNCHECKED_TYPES else _value_checker(local, _checkable(facets))
+    current = _read(slot) or ""
+    values = [
+        value
+        for value in _unique(_test_candidates([assertion.test], local, current, plain=True))
+        if value != current and (checker is None or _accepts(checker, value))
+    ]
+    return values[:_LITERALS_PER_SLOT]
+
+
+def _repair_in_descendants(
+    ctx: _Context, assertion: Assertion, node: etree._Element, holds: Callable[[], bool]
+) -> bool:
+    """An attribute the test looks for further down: ``count(.//*[@role = 'x']) = 1``.
+
+    Each element below ``node`` that declares a mentioned attribute is tried in
+    document order, one at a time: the optional attribute put in, then given the
+    values the test names. One element is enough for ``exists`` and ``count(…) = 1``
+    alike; what does not help is undone. (EngineeringSurveysTask-01-00.xsd: the
+    approving author's role sits two levels below the asserting element.)
+    """
+    mentioned = set(_TEST_ATTRIBUTE.findall(assertion.test))
+    if not mentioned:
+        return False
+    tried = 0
+    for element in itertools.islice(node.iter(), 1, _DESCENDANT_SUBTREE):
+        if not isinstance(element.tag, str):
+            continue
+        skipped = ctx.skipped_attributes.get(element, {})
+        tags = [tag for tag in element.attrib if (element, tag) in ctx.value_specs]
+        tags += [tag for tag in skipped if tag not in element.attrib]
+        for tag in tags:
+            if etree.QName(tag).localname not in mentioned:
+                continue
+            tried += 1
+            if tried > _DESCENDANT_REPAIRS:
+                return False
+            added = tag in skipped and tag not in element.attrib
+            before = element.get(tag)
+            if added:
+                _set_attribute(ctx, element, tag, etree.QName(tag).namespace, skipped[tag])
+            slot = (element, tag)
+            if _holds_with_some_value(ctx, assertion, slot, holds):
+                if added:
+                    ctx.optional_attributes.add(slot)
+                    del skipped[tag]
+                return True
+            if added:
+                del element.attrib[tag]
+                ctx.value_specs.pop(slot, None)
+            elif before is not None:
+                _write(slot, before)
+    return False
+
+
+_DESCENDANT_REPAIRS = 8
+
+
+def _holds_with_some_value(
+    ctx: _Context, assertion: Assertion, slot: tuple[etree._Element, str | None], holds: Callable[[], bool]
+) -> bool:
+    """Whether the test holds with ``slot`` as it is or with one of the values the test names."""
+    if holds():
+        return True
+    for value in _literal_values(ctx, assertion, slot):
+        _write(slot, value)
+        if holds():
+            return True
+    return False
 
 
 def _restore(slot: tuple[etree._Element, str | None], value: str | None) -> None:

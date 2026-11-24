@@ -971,6 +971,41 @@ def test_an_assertion_is_met_with_the_values_it_names(content: str, test: str) -
     assert counts == {}
 
 
+_ROLES = (
+    '<xs:simpleType name="Role"><xs:restriction base="xs:string">'
+    '<xs:enumeration value="Согласовано"/><xs:enumeration value="Утверждено"/>'
+    "</xs:restriction></xs:simpleType>"
+)
+
+
+@needs_xmlschema
+@pytest.mark.parametrize(
+    ("role_on", "test"),
+    [
+        # EngineeringSurveysTask-01-00.xsd (sample_issue, 11/2026): the role sits two levels down.
+        ("deep", "count(.//*[@FunctionalRole = 'Утверждено']) = 1"),
+        ("child", "count(.//*[@FunctionalRole = 'Утверждено']) = 1"),
+        ("child", "exists(t:Author[@FunctionalRole])"),
+        ("deep", "count(.//t:Person[@FunctionalRole = 'Утверждено']) ge 1"),
+    ],
+)
+def test_an_assertion_is_met_by_an_attribute_further_down(role_on: str, test: str) -> None:
+    role = '<xs:attribute name="FunctionalRole" type="t:Role"/>'
+    deep = role if role_on == "deep" else ""
+    person = f'<xs:element name="Person"><xs:complexType>{deep}</xs:complexType></xs:element>'
+    xsd = _schema(
+        _ROLES
+        + '<xs:element name="Authors"><xs:complexType><xs:sequence>'
+        '<xs:element name="Author" maxOccurs="unbounded"><xs:complexType><xs:sequence>'
+        f"{person}</xs:sequence>{role if role_on == 'child' else ''}</xs:complexType></xs:element>"
+        f'</xs:sequence><xs:assert test="{test}"/></xs:complexType></xs:element>'
+    )
+    xml, counts = _generate(xsd, element="Authors")
+    assert _errors_11(xsd, xml) == [], xml
+    assert counts == {}
+
+
+
 @pytest.mark.parametrize("field", ["attribute::code", "t:cell/@code", "t:cell/attribute::code"])
 def test_a_key_field_behind_a_path_or_the_attribute_axis_is_supplied(field: str) -> None:
     """MS idL042: the optional attribute a key reads need not sit on the selected node."""
