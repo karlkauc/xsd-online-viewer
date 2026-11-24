@@ -14,6 +14,7 @@ from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
 from app.cache import schema_cache
+from app.client_gone import client_gone
 from app.config import settings
 from app.parser.model import SchemaModel
 from app.parser.sample import find_element
@@ -127,12 +128,42 @@ _PARSE_SLOT = threading.Lock()
 PARSE_WAIT_SECONDS = 30.0
 
 
+CLIENT_GONE_STATUS = 499  # nginx's "client closed request"; nobody receives it
+
+
+def _aborted(source: str, name: str | None, input_bytes: int) -> HTTPException:
+    """The visitor left before the parse began: record it and skip the parse.
+
+    Without this a crawler that opens a FundsXML deep link and moves on after a
+    second left a parse running with no request in flight, on the CPU Cloud Run
+    throttles to almost nothing then: 6–9 minutes holding the parse slot and a
+    ``duration_ms`` of 348 s / 533 s for schemas that load in one (17.11.2026).
+    """
+    emit(
+        "schema_load",
+        source=source,
+        schema_name=name,
+        input_bytes=input_bytes,
+        status="aborted",
+        status_code=CLIENT_GONE_STATUS,
+        error_detail="the client disconnected before the parse began",
+    )
+    return HTTPException(status_code=CLIENT_GONE_STATUS, detail="client disconnected")
+
+
 def ingest_schema(
-    *, source: str, schema_name: str | None, input_bytes: int, parse: Callable[[], SchemaModel]
+    *,
+    source: str,
+    schema_name: str | None,
+    input_bytes: int,
+    parse: Callable[[], SchemaModel],
+    still_wanted: Callable[[], bool] | None = None,
 ) -> SchemaResponse:
     """Run a parser callable, cache the result and emit one ``schema_load`` usage event.
 
-    Blocking (it waits for the parse slot): async routes call it via ``asyncio.to_thread``.
+    Blocking (it waits for the parse slot): async routes call it through
+    ``ingest_request``, which runs it in a thread. ``still_wanted`` is asked once
+    the slot is ours; ``False`` (the client left while we waited) skips the parse.
     """
     name = schema_display_name(source, schema_name)
     if not _PARSE_SLOT.acquire(timeout=PARSE_WAIT_SECONDS):
@@ -144,9 +175,37 @@ def ingest_schema(
             schema_name=name,
         )
     try:
+        if still_wanted is not None and not still_wanted():
+            raise _aborted(source, name, input_bytes)
         return _ingest(source=source, name=name, input_bytes=input_bytes, parse=parse)
     finally:
         _PARSE_SLOT.release()
+
+
+async def ingest_request(
+    request: Request,
+    *,
+    source: str,
+    schema_name: str | None,
+    input_bytes: int,
+    parse: Callable[[], SchemaModel],
+) -> SchemaResponse:
+    """``ingest_schema`` for a request: skipped when the client is already gone.
+
+    Checked before the parse is queued and again once it holds the slot. A parse
+    that has begun runs to the end — a thread cannot be stopped — but the time
+    lost in practice is the download before it, which this catches.
+    """
+    if client_gone(request):
+        raise _aborted(source, schema_display_name(source, schema_name), input_bytes)
+    return await asyncio.to_thread(
+        ingest_schema,
+        source=source,
+        schema_name=schema_name,
+        input_bytes=input_bytes,
+        parse=parse,
+        still_wanted=lambda: not client_gone(request),
+    )
 
 
 def _ingest(*, source: str, name: str, input_bytes: int, parse: Callable[[], SchemaModel]) -> SchemaResponse:
@@ -278,8 +337,8 @@ async def upload_schema(
                 )
             files[part.filename or f"file{len(files) + 1}.xsd"] = content
         main = main_filename or pick_main_xsd(files) or next(iter(files))
-        return await asyncio.to_thread(
-            ingest_schema,
+        return await ingest_request(
+            request,
             source="upload",
             schema_name=main,
             input_bytes=total,
@@ -290,8 +349,8 @@ async def upload_schema(
     content = await _read_upload(single)
     name = single.filename or "schema.xsd"
     if name.lower().endswith(".zip") or (single.content_type or "").endswith("zip"):
-        return await asyncio.to_thread(
-            ingest_schema,
+        return await ingest_request(
+            request,
             source="upload",
             schema_name=main_filename or name,
             input_bytes=len(content),
@@ -299,8 +358,8 @@ async def upload_schema(
                 zip_bytes=content, main_filename=main_filename, main_bytes=None, base_url=None
             ),
         )
-    return await asyncio.to_thread(
-        ingest_schema,
+    return await ingest_request(
+        request,
         source="upload",
         schema_name=name,
         input_bytes=len(content),
@@ -331,8 +390,8 @@ async def load_schema_from_url(request: Request, payload: UrlPayload) -> SchemaR
             schema_name=schema_display_name("url", fetched.url),
         )
 
-    return await asyncio.to_thread(
-        ingest_schema,
+    return await ingest_request(
+        request,
         source="url",
         schema_name=fetched.url,
         input_bytes=len(fetched.content),
@@ -354,8 +413,8 @@ async def load_schema_from_text(request: Request, payload: TextPayload) -> Schem
             f"content exceeds {settings.max_upload_mb} MB limit",
             schema_name=schema_display_name("text", payload.filename),
         )
-    return await asyncio.to_thread(
-        ingest_schema,
+    return await ingest_request(
+        request,
         source="text",
         schema_name=payload.filename,
         input_bytes=len(data),

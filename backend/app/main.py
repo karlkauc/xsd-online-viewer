@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -25,6 +26,7 @@ from app.api.iso20022 import router as iso20022_router
 from app.api.releases import router as releases_router
 from app.api.schema import router as schema_router
 from app.api.usage import router as usage_router
+from app.client_gone import SCOPE_KEY as CLIENT_GONE_KEY
 from app.config import settings
 from app.logging_setup import configure_logging, new_request_id, request_id_var
 from app.rate_limit import client_ip, limiter
@@ -90,15 +92,29 @@ class BufferRequestBodyMiddleware:
 
         buffered = b"".join(chunks)
         sent = False
+        # Watch the server's channel for the client leaving; schema loads skip the
+        # parse for a visitor who is gone (``client_gone``, ``ingest_request``).
+        gone = asyncio.Event()
+        scope[CLIENT_GONE_KEY] = gone
+
+        async def watch() -> None:
+            while (await receive())["type"] != "http.disconnect":
+                pass
+            gone.set()
 
         async def replay():
             nonlocal sent
             if not sent:
                 sent = True
                 return {"type": "http.request", "body": buffered, "more_body": False}
+            await gone.wait()
             return {"type": "http.disconnect"}
 
-        await self.app(scope, replay, send)
+        watcher = asyncio.create_task(watch())
+        try:
+            await self.app(scope, replay, send)
+        finally:
+            watcher.cancel()
 
 
 class HeadAsGetMiddleware:

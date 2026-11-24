@@ -211,3 +211,42 @@ def test_a_plain_http_error_does_not_mark_the_host_dead(fetches: Counter[str]) -
     _load_main()
     # missing.xsd answers 404; the other files of the same host still load.
     assert fetches[BASE + "common.xsd"] == 1
+
+
+
+async def test_body_buffer_tells_when_the_client_leaves() -> None:
+    """Once the body is buffered, the server's ``http.disconnect`` sets the scope's event."""
+    import asyncio
+
+    from app.client_gone import SCOPE_KEY
+    from app.main import BufferRequestBodyMiddleware
+
+    left = asyncio.Event()
+    incoming = [
+        {"type": "http.request", "body": b"ab", "more_body": True},
+        {"type": "http.request", "body": b"c", "more_body": False},
+    ]
+
+    async def receive() -> dict:
+        if incoming:
+            return incoming.pop(0)
+        await left.wait()
+        return {"type": "http.disconnect"}
+
+    seen: list[object] = []
+
+    async def inner(scope, receive, send) -> None:
+        seen.append(await receive())
+        await asyncio.sleep(0.01)
+        seen.append(scope[SCOPE_KEY].is_set())  # still connected
+        left.set()
+        seen.append(await receive())  # the app sees the disconnect too
+        seen.append(scope[SCOPE_KEY].is_set())
+
+    await BufferRequestBodyMiddleware(inner)({"type": "http", "method": "POST"}, receive, None)
+    assert seen == [
+        {"type": "http.request", "body": b"abc", "more_body": False},
+        False,
+        {"type": "http.disconnect"},
+        True,
+    ]

@@ -35,7 +35,7 @@ One row per event in table `usage_event` (DDL: `backend/sql/usage_stats.sql`):
 | `target_namespace` | of the main schema |
 | `input_bytes`, `file_count`, `element_count`, `type_count`, `diagnostic_count` | sizes and counts |
 | `error_count` | validate: number of validation errors |
-| `duration_ms`, `status`, `status_code`, `error_detail` | timing and outcome (`ok`/`invalid`/`parse_error`/`rejected`); `error_detail` is the exception message, ≤255 chars |
+| `duration_ms`, `status`, `status_code`, `error_detail` | timing and outcome (`ok`/`invalid`/`parse_error`/`rejected`/`aborted`); `error_detail` is the exception message, ≤255 chars. `aborted` (`status_code` 499, `schema_load` only, since 2026-11-24): the client disconnected before the parse began, so it was skipped — crawlers that open a FundsXML deep link and move on. Before that date such parses ran on with Cloud Run's throttled CPU, and their `duration_ms` (minutes; 348 s / 533 s on 17.11.) measures the throttling, not the parser |
 | `app_version`, `received_at` | release (package version plus Cloud Run revision, e.g. `0.2.0+xsdviewer-00046-abc`; the bare version off Cloud Run), server timestamp |
 
 ### Feedback

@@ -327,3 +327,64 @@ def test_feature_names_match_frontend_and_ddl() -> None:
     ddl = (root / "backend" / "sql" / "usage_stats.sql").read_text()
     checks = re.findall(r"CHECK \(event_type IN \(([^)]*)\)\)", ddl)
     assert len(checks) == 2 and all("'feature'" in c for c in checks)
+
+
+def _disconnects(monkeypatch: pytest.MonkeyPatch, answers: list[bool]) -> list[bool]:
+    """``client_gone`` answers ``answers`` in turn (the last one repeats)."""
+    from app.api import schema as schema_api
+
+    asked: list[bool] = []
+
+    def fake(request: object) -> bool:
+        asked.append(answers[min(len(asked), len(answers) - 1)])
+        return asked[-1]
+
+    monkeypatch.setattr(schema_api, "client_gone", fake)
+    return asked
+
+
+def test_client_gone_before_the_parse_skips_it(
+    client: TestClient, recorder: ListRecorder, simple_xsd_bytes: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api import schema as schema_api
+
+    _disconnects(monkeypatch, [True])
+    parsed: list[str] = []
+    monkeypatch.setattr(schema_api, "parse_with_url_fallback", lambda **kw: parsed.append("x"))
+    r = client.post("/api/schema/upload", files={"file": ("gone.xsd", simple_xsd_bytes, "application/xml")})
+    assert r.status_code == 499
+    assert parsed == []
+    (ev,) = recorder.events
+    assert (ev.event_type, ev.source, ev.status, ev.status_code) == ("schema_load", "upload", "aborted", 499)
+    assert ev.schema_name == "gone.xsd" and ev.input_bytes == len(simple_xsd_bytes)
+    assert ev.duration_ms is None
+
+
+def test_client_gone_while_waiting_for_the_slot_skips_the_parse(
+    client: TestClient, recorder: ListRecorder, simple_xsd_bytes: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _disconnects(monkeypatch, [False, True])
+    r = client.post("/api/schema/text", json={"filename": "late.xsd", "content": simple_xsd_bytes.decode()})
+    assert r.status_code == 499
+    assert asked == [False, True]
+    (ev,) = recorder.events
+    assert ev.status == "aborted" and ev.source == "text"
+
+
+def test_a_connected_client_is_parsed_as_before(
+    client: TestClient, recorder: ListRecorder, simple_xsd_bytes: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _disconnects(monkeypatch, [False])
+    r = client.post("/api/schema/text", json={"filename": "s.xsd", "content": simple_xsd_bytes.decode()})
+    assert r.status_code == 200
+    assert asked == [False, False]
+    assert [e.status for e in recorder.events] == ["ok"]
+
+
+def test_a_real_post_is_not_reported_as_disconnected(
+    client: TestClient, recorder: ListRecorder, simple_xsd_bytes: bytes
+) -> None:
+    """The body buffer's watcher must not mistake a client that waits for one that left."""
+    r = client.post("/api/schema/text", json={"filename": "s.xsd", "content": simple_xsd_bytes.decode()})
+    assert r.status_code == 200
+    assert [e.status for e in recorder.events] == ["ok"]

@@ -373,7 +373,11 @@ the upload-driven UX.
 `MODEL_BYTES_PER_JSON_BYTE` (5, measured) times the size of their JSON. Schema
 loads (`ingest_schema`) run one at a time in a worker thread; a large one holds
 a few hundred MB while it is parsed, and a second waits up to 30 s, then gets
-503. Responses are gzipped (`GZipMiddleware`): a large model is tens of MB of
+503. A load whose client has disconnected is not parsed (`ingest_request`,
+checked before queuing and again once it holds the slot): with no request in flight Cloud Run
+throttles the CPU, and such a parse held the slot for minutes. `request.is_disconnected()` cannot
+see it behind the `@app.middleware("http")` layers, so `BufferRequestBodyMiddleware` watches the
+server's channel and sets an event in the scope (`app/client_gone.py`). Responses are gzipped (`GZipMiddleware`): a large model is tens of MB of
 JSON, and Cloud Run refuses responses over 32 MiB.
 
 ## Frontend

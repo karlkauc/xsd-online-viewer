@@ -19,7 +19,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.api.schema import SchemaResponse, ingest_schema, reject
+from app.api.schema import SchemaResponse, ingest_request, reject
 from app.parser.security import SecurityError, fetch_schema_url
 from app.parser.xsd_parser import parse_files_map
 from app.rate_limit import WRITE_LIMIT, limiter
@@ -229,8 +229,8 @@ async def load_release_schema(
             raise reject("schema_load", "release", 400, str(exc), schema_name=schema_name) from exc
         files[asset.filename] = fetched.content
 
-    return await asyncio.to_thread(
-        ingest_schema,
+    return await ingest_request(
+        request,
         source="release",
         schema_name=schema_name,
         input_bytes=sum(len(content) for content in files.values()),

@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from app.api.schema import SchemaResponse, ingest_schema, reject
+from app.api.schema import SchemaResponse, ingest_request, reject
 from app.parser.security import SecurityError, fetch_schema_url
 from app.parser.xsd_parser import parse_single
 from app.rate_limit import WRITE_LIMIT, limiter
@@ -75,8 +75,8 @@ async def load_message(request: Request, message_id: str) -> SchemaResponse:
         fetched = await asyncio.to_thread(fetch_schema_url, message_url(message))
     except SecurityError as exc:
         raise reject("schema_load", "iso20022", 400, str(exc), schema_name=message.id) from exc
-    return await asyncio.to_thread(
-        ingest_schema,
+    return await ingest_request(
+        request,
         source="iso20022",
         schema_name=message.id,
         input_bytes=len(fetched.content),
