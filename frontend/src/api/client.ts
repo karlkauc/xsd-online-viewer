@@ -350,7 +350,10 @@ export type FeatureName =
   | "app_open"
   | "example_load"
   | "fundsxml_latest"
-  | "feedback_open";
+  | "feedback_open"
+  | "handoff_validate"
+  | "handoff_sample"
+  | "handoff_document";
 
 const pingedFeatures = new Set<FeatureName>();
 

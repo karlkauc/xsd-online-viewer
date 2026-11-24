@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { pingFeature } from "../api/client";
 import { classifyUploadError, XML_VIEWER_URL } from "../lib/uploadErrors";
 import { HANDOFF_UNSUPPORTED_HINT, handoffSupported, openInXmlViewer } from "../lib/xmlViewerHandoff";
 
@@ -33,6 +34,7 @@ export function UploadError({ message, onUploadAnyway, schemaName, file, repair 
       return;
     }
     setHandoff("sending");
+    pingFeature("handoff_document");
     void openInXmlViewer(file).then((ok) => setHandoff(ok ? "sent" : "failed"));
   };
 

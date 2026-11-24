@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { xml } from "@codemirror/lang-xml";
 import { EditorView } from "@codemirror/view";
-import { ApiError, fetchSampleXml, validateXmlText } from "../api/client";
+import { ApiError, fetchSampleXml, pingFeature, validateXmlText } from "../api/client";
 import type { MissingReferences, SampleXmlResult } from "../api/client";
 import { useSelection } from "../stores/selectionStore";
 import { withSchemaRetry } from "../lib/schemaSession";
@@ -235,6 +235,7 @@ export function SampleXmlDialog() {
       return;
     }
     setHandoff("sending");
+    pingFeature("handoff_sample");
     const file = new File([xml], `${request.name}-sample.xml`, { type: "application/xml" });
     // The schema goes along so the XML viewer can validate the sample at once.
     void openInXmlViewer(file, { schema: fetchSchemaBundle }).then((ok) => setHandoff(ok ? "sent" : "failed"));

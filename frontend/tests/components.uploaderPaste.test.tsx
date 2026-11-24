@@ -21,6 +21,7 @@ describe("Uploader with pasted text", () => {
     );
     vi.spyOn(handoff, "handoffSupported").mockReturnValue(true);
     const open = vi.spyOn(handoff, "openInXmlViewer").mockResolvedValue(true);
+    const ping = vi.spyOn(client, "pingFeature").mockImplementation(() => undefined);
 
     render(<Uploader />);
     await userEvent.click(screen.getByRole("tab", { name: "Paste" }));
@@ -31,5 +32,7 @@ describe("Uploader with pasted text", () => {
     const sent = open.mock.calls[0][0] as File;
     expect(sent.name).toBe("pasted.xml");
     await expect(sent.text()).resolves.toBe("<games/>");
+    // Validated over there, so the hand-off itself is what the stats can count.
+    expect(ping).toHaveBeenCalledWith("handoff_document");
   });
 });

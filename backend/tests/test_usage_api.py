@@ -299,8 +299,9 @@ def test_feature_ping_records_whitelisted_names(client: TestClient, recorder: Li
         assert r.status_code == 204, (name, r.text)
         ev = recorder.events[-1]
         assert (ev.event_type, ev.source, ev.status_code) == ("feature", name, 204)
-    # Mirrored in FeatureName (frontend/src/api/client.ts); main.tsx, Uploader, FundsXmlReleases ping them.
-    assert {"search_open", "app_open", "example_load", "fundsxml_latest"} <= FEATURE_NAMES
+    # Mirrored in FeatureName (frontend/src/api/client.ts), which the components ping.
+    pinged = {"app_open", "feedback_open", "handoff_validate", "handoff_sample", "handoff_document"}
+    assert pinged <= FEATURE_NAMES
 
 
 def test_feature_ping_rejects_unknown_names_without_an_event(

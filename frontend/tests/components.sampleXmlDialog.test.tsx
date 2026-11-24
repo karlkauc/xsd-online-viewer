@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SampleXmlDialog, openSampleXml } from "../src/components/SampleXmlDialog";
+import * as handoff from "../src/lib/xmlViewerHandoff";
 import { useSelection } from "../src/stores/selectionStore";
 import type { SchemaModel } from "../src/types/schema";
 
@@ -271,6 +272,17 @@ describe("SampleXmlDialog", () => {
           "Element '{...}complexType': The content is not valid.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("counts a hand-off of the sample to the XML Viewer", async () => {
+    respondWith("<Person/>");
+    vi.spyOn(handoff, "handoffSupported").mockReturnValue(true);
+    const open = vi.spyOn(handoff, "openInXmlViewer").mockResolvedValue(true);
+    render(<SampleXmlDialog />);
+    act(() => openSampleXml({ elementId: "element:Person", name: "Person" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Open in XML Viewer/ }));
+    expect(open).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/usage/feature?name=handoff_sample", expect.anything());
   });
 
   it("copies the XML to the clipboard", async () => {

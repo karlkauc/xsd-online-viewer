@@ -5,6 +5,7 @@ import App from "../src/App";
 import { useSelection } from "../src/stores/selectionStore";
 import { computeRootElements } from "../src/lib/rootElements";
 import { smallModel } from "./fixtures/smallModel";
+import * as handoff from "../src/lib/xmlViewerHandoff";
 
 describe('App "Sample XML" header button', () => {
   beforeEach(() => {
@@ -36,6 +37,21 @@ describe('App "Sample XML" header button', () => {
     ).toBeInTheDocument();
     const sampleCall = fetchMock.mock.calls.find((c) => String(c[0]).includes("/sample?"));
     expect(decodeURIComponent(String(sampleCall?.[0]))).toContain(`element=${roots[0].id}`);
+  });
+
+  it('counts "Validate XML" as a hand-off, since the XML Viewer validates', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json: async () => null });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(handoff, "handoffSupported").mockReturnValue(true);
+    const open = vi.spyOn(handoff, "openInXmlViewer").mockResolvedValue(true);
+    render(<App />);
+    act(() => useSelection.getState().setSchema("test", smallModel));
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Validate an XML file against this schema in the XML Viewer" })[0],
+    );
+    expect(open).toHaveBeenCalledWith(null, expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith("/api/usage/feature?name=handoff_validate", expect.anything());
+    vi.restoreAllMocks();
   });
 
   it("does not offer abstract roots that nothing can substitute", async () => {

@@ -21,7 +21,7 @@ import { MobileNav, type MobilePane } from "./components/MobileNav";
 import { HeaderActions, type HeaderAction } from "./components/HeaderActions";
 import { MD_QUERY, useMediaQuery } from "./lib/useMediaQuery";
 import { useSelection, type ViewTab } from "./stores/selectionStore";
-import { exportHtmlUrl, fetchSchemaCheck, pingShare } from "./api/client";
+import { exportHtmlUrl, fetchSchemaCheck, pingFeature, pingShare } from "./api/client";
 import { downloadSchemaExport } from "./lib/schemaSession";
 import { isShareable, shareLink } from "./lib/schemaSource";
 import { fetchSchemaBundle } from "./lib/schemaBundle";
@@ -244,6 +244,8 @@ export default function App() {
                   window.alert(HANDOFF_UNSUPPORTED_HINT);
                   return;
                 }
+                // Validated over there, so no `validate` row here: count the hand-off itself.
+                pingFeature("handoff_validate");
                 void openInXmlViewer(null, { schema: fetchSchemaBundle });
               },
             },

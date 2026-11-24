@@ -111,7 +111,10 @@ def main() -> None:
                      bool_or(event_type='schema_load' AND NOT {reload_col}) loaded,
                      bool_or(event_type='schema_load' AND status='ok') loaded_ok,
                      bool_or(event_type='export') exported,
-                     bool_or(event_type='validate') validated,
+                     -- the visitor validated: here (not the sample dialog's own check) or via the
+                     -- XML Viewer (handoff_validate, since 2026-11-24)
+                     bool_or((event_type='validate' AND source<>'sample')
+                             OR (event_type='feature' AND source='handoff_validate')) validated,
                      bool_or(event_type='share' OR (event_type='feature' AND source<>'app_open')) feature
               FROM usage_event WHERE device <> 'bot' AND visitor_hash IS NOT NULL {and_} GROUP BY 1,2)
             SELECT count(*) visitor_days, count(*) FILTER (WHERE app) opened_app,

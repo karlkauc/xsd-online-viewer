@@ -35,6 +35,9 @@ async def record_share(request: Request, source: str = Query("url", max_length=3
 # page_view (served shell, also link previews and crawlers that run no JS) cannot give.
 # example_load / fundsxml_latest: the start page's one-click schemas, to tell them from picks.
 # feedback_open: the feedback dialog opened (sent or not; a sent one is a row in `feedback`).
+# handoff_*: a hand-off to the XML Viewer, which validates there and so leaves no `validate` row:
+# the header's "Validate XML" (schema only), the sample dialog (sample + schema), or an XML
+# document uploaded here by mistake (document only). Before, only a bundle export hinted at it.
 FEATURE_NAMES = frozenset(
     {
         "diagram_png",
@@ -44,6 +47,9 @@ FEATURE_NAMES = frozenset(
         "example_load",
         "fundsxml_latest",
         "feedback_open",
+        "handoff_validate",
+        "handoff_sample",
+        "handoff_document",
     }
 )
 
