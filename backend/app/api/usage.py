@@ -31,7 +31,12 @@ async def record_share(request: Request, source: str = Query("url", max_length=3
 
 
 # Browser-only features worth counting. Keep in sync with FeatureName in frontend/src/api/client.ts.
-FEATURE_NAMES = frozenset({"diagram_png", "diagram_svg", "search_open"})
+# app_open: the SPA started in a browser (once per page load) — the funnel's denominator, which
+# page_view (served shell, also link previews and crawlers that run no JS) cannot give.
+# example_load / fundsxml_latest: the start page's one-click schemas, to tell them from picks.
+FEATURE_NAMES = frozenset(
+    {"diagram_png", "diagram_svg", "search_open", "app_open", "example_load", "fundsxml_latest"}
+)
 
 
 @router.post("/usage/feature", status_code=204, include_in_schema=False)

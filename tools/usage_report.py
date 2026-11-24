@@ -106,13 +106,16 @@ def main() -> None:
             WITH v AS (
               SELECT received_at::date d, visitor_hash,
                      bool_or(event_type='page_view' AND path IN ('/','/url','/paste','/fundsxml','/iso20022')) app,
+                     -- the SPA really ran (since 2026-11-24); page_view also counts previews and crawlers
+                     bool_or(event_type='feature' AND source='app_open') started,
                      bool_or(event_type='schema_load' AND NOT {reload_col}) loaded,
                      bool_or(event_type='schema_load' AND status='ok') loaded_ok,
                      bool_or(event_type='export') exported,
                      bool_or(event_type='validate') validated,
-                     bool_or(event_type IN ('feature','share')) feature
+                     bool_or(event_type='share' OR (event_type='feature' AND source<>'app_open')) feature
               FROM usage_event WHERE device <> 'bot' AND visitor_hash IS NOT NULL {and_} GROUP BY 1,2)
             SELECT count(*) visitor_days, count(*) FILTER (WHERE app) opened_app,
+                   count(*) FILTER (WHERE started) app_started,
                    count(*) FILTER (WHERE loaded) loaded, count(*) FILTER (WHERE loaded_ok) loaded_ok,
                    count(*) FILTER (WHERE exported) exported, count(*) FILTER (WHERE validated) validated,
                    count(*) FILTER (WHERE feature) used_feature

@@ -343,7 +343,13 @@ export function pingShare(source: "url" | "fundsxml" | "iso20022" | "local"): vo
 
 /** Browser-only features counted by `POST /api/usage/feature` (F1). Keep in sync with
  * `FEATURE_NAMES` in backend/app/api/usage.py: the server rejects any other name. */
-export type FeatureName = "diagram_png" | "diagram_svg" | "search_open";
+export type FeatureName =
+  | "diagram_png"
+  | "diagram_svg"
+  | "search_open"
+  | "app_open"
+  | "example_load"
+  | "fundsxml_latest";
 
 const pingedFeatures = new Set<FeatureName>();
 

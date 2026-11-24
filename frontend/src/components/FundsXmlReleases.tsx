@@ -3,6 +3,7 @@ import {
   fetchContentPages,
   ApiError,
   listFundsXmlReleases,
+  pingFeature,
   type FundsXmlRelease,
 } from "../api/client";
 
@@ -26,6 +27,20 @@ function formatBytes(bytes: number): string {
     unit += 1;
   }
   return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+/**
+ * The newest stable release and its main schema (`FundsXML.xsd`, `FundsXML4.xsd`, …), offered as
+ * one click above the table: visitors sent here from fundsxml.org mostly left at the table.
+ * GitHub lists releases newest first.
+ */
+export function latestRelease(releases: FundsXmlRelease[]): { tag: string; filename: string } | null {
+  for (const release of releases) {
+    if (release.prerelease || release.assets.length === 0) continue;
+    const main = release.assets.find((a) => /^fundsxml\d*\.xsd$/i.test(a.filename)) ?? release.assets[0];
+    return { tag: release.tag_name, filename: main.filename };
+  }
+  return null;
 }
 
 function formatDate(iso: string): string {
@@ -56,6 +71,8 @@ export function FundsXmlReleases({ onSelect, busy }: FundsXmlReleasesProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const latest = state.kind === "ready" ? latestRelease(state.releases) : null;
 
   const handleActivate = (tagName: string, filename: string) => {
     if (busy) return;
@@ -117,6 +134,23 @@ export function FundsXmlReleases({ onSelect, busy }: FundsXmlReleasesProps) {
         <p className="text-sm text-slate-500 dark:text-slate-400 py-4">
           No XSD releases found.
         </p>
+      )}
+
+      {state.kind === "ready" && latest && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() => {
+              pingFeature("fundsxml_latest");
+              handleActivate(latest.tag, latest.filename);
+            }}
+          >
+            Load FundsXML {latest.tag} (latest)
+          </button>
+          <span className="text-xs text-slate-500 dark:text-slate-400">or pick any release below</span>
+        </div>
       )}
 
       {state.kind === "ready" && state.releases.length > 0 && (

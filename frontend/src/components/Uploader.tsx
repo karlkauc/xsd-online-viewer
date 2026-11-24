@@ -4,6 +4,7 @@ import {
   loadIso20022,
   loadSchemaFromRelease,
   loadSchemaFromUrl,
+  pingFeature,
   uploadSchemaFiles,
   uploadSchemaText,
 } from "../api/client";
@@ -40,6 +41,13 @@ const MODE_LABELS: Record<Mode, string> = {
   releases: "FundsXML Releases",
   iso20022: "ISO 20022",
 };
+
+// One-click schemas for visitors without an XSD at hand: small ISO 20022 messages (load in well
+// under a second). Buttons, not links, so crawlers do not trigger loads by following them.
+const EXAMPLES: [id: string, label: string][] = [
+  ["pain.001.001.12", "ISO 20022 pain.001 (credit transfer)"],
+  ["camt.053.001.12", "camt.053 (bank statement)"],
+];
 
 // Server-rendered pages (backend/app/content); /guides lists all of them.
 const GUIDES: [string, string][] = [
@@ -385,6 +393,31 @@ export function Uploader() {
             </div>
           )}
         </div>
+      )}
+
+      {mode === "file" && (
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
+          No XSD at hand? Try an example:{" "}
+          {EXAMPLES.map(([id, label]) => (
+            <span key={id}>
+              <button
+                type="button"
+                className="text-accent hover:underline disabled:opacity-60"
+                disabled={busy}
+                onClick={() => {
+                  pingFeature("example_load");
+                  void loadFromIso20022(id);
+                }}
+              >
+                {label}
+              </button>
+              {" · "}
+            </span>
+          ))}
+          <button type="button" className="text-accent hover:underline" onClick={() => setMode("releases")}>
+            FundsXML releases
+          </button>
+        </p>
       )}
 
       {mode === "text" && (
