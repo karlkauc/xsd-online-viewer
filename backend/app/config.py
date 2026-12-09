@@ -35,6 +35,7 @@ class Settings:
     schema_check_large_timeout_seconds: float
     trusted_proxy_hops: int
     indexnow_key: str
+    github_token: str
 
     @property
     def usage_enabled(self) -> bool:
@@ -108,6 +109,9 @@ def load_settings() -> Settings:
         trusted_proxy_hops=int(os.getenv("TRUSTED_PROXY_HOPS", "1")),
         # Served as /<key>.txt for IndexNow (Bing, Yandex, …); empty = no key file.
         indexnow_key=re.sub(r"[^A-Za-z0-9-]", "", os.getenv("INDEXNOW_KEY", "")),
+        # Optional: GitHub API calls for the FundsXML release list. Unauthenticated the limit is
+        # 60 requests/h per IP, shared with every other Cloud Run tenant on the egress IP (S2).
+        github_token=os.getenv("GITHUB_TOKEN", "").strip(),
     )
 
 

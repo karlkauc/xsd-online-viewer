@@ -4,7 +4,8 @@ Queries the GitHub REST API for published releases of the public
 ``fundsxml/schema`` repository, filters the assets down to XSD files, and
 returns a cached, lightly-shaped JSON payload for the frontend upload page.
 
-GitHub's unauthenticated rate limit is 60 req/h per IP. The response is
+GitHub's unauthenticated rate limit is 60 req/h per IP (shared on Cloud Run);
+set ``GITHUB_TOKEN`` to get 5000/h. The response is
 cached in-memory for ``_CACHE_TTL`` seconds; on upstream error the last
 known-good response is served (stale-while-error) if available.
 """
@@ -20,6 +21,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.api.schema import SchemaResponse, ingest_request, reject
+from app.config import settings
 from app.parser.security import SecurityError, fetch_schema_url
 from app.parser.xsd_parser import parse_files_map
 from app.rate_limit import WRITE_LIMIT, limiter
@@ -106,6 +108,9 @@ async def _fetch_github_releases() -> list[dict]:
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "online-xsd-viewer",
     }
+    if settings.github_token:
+        # 5000 requests/h instead of 60 per (shared) IP; read access to a public repo suffices.
+        headers["Authorization"] = f"Bearer {settings.github_token}"
     try:
         async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
             response = await client.get(

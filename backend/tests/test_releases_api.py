@@ -139,6 +139,7 @@ class FakeAsyncClient:
 
     _factory = None  # set by install()
     calls: list[str] = []
+    headers: list[dict[str, str]] = []
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         pass
@@ -151,6 +152,7 @@ class FakeAsyncClient:
 
     async def get(self, url: str, **kwargs: Any) -> FakeResponse:
         FakeAsyncClient.calls.append(url)
+        FakeAsyncClient.headers.append(kwargs.get("headers") or {})
         assert FakeAsyncClient._factory is not None, "no FakeAsyncClient factory installed"
         return FakeAsyncClient._factory()
 
@@ -158,6 +160,7 @@ class FakeAsyncClient:
 def _install_fake(monkeypatch: pytest.MonkeyPatch, factory) -> None:
     FakeAsyncClient._factory = factory
     FakeAsyncClient.calls = []
+    FakeAsyncClient.headers = []
     monkeypatch.setattr(releases_module.httpx, "AsyncClient", FakeAsyncClient)
 
 
@@ -425,3 +428,23 @@ def test_release_load_failures_emit_a_usage_event(
         assert "'nope'" in (event.error_detail or "")
     finally:
         del app.state.usage
+
+
+class TestGithubToken:
+    """S2: the shared Cloud Run egress IP exhausts GitHub's 60/h; a token lifts it to 5000/h."""
+
+    def test_no_authorization_without_token(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(releases_module.settings, "github_token", "")
+        _install_fake(monkeypatch, lambda: FakeResponse(200, json_body=_github_payload()))
+        assert client.get("/api/fundsxml/releases").status_code == 200
+        assert "Authorization" not in FakeAsyncClient.headers[0]
+
+    def test_token_is_sent_as_bearer(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(releases_module.settings, "github_token", "ghs_test")
+        _install_fake(monkeypatch, lambda: FakeResponse(200, json_body=_github_payload()))
+        assert client.get("/api/fundsxml/releases").status_code == 200
+        assert FakeAsyncClient.headers[0]["Authorization"] == "Bearer ghs_test"
