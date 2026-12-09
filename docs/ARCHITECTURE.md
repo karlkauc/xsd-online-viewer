@@ -278,7 +278,7 @@ and rules out the fallback to the other. `xmlschema` is pure Python, its pattern
 runs inside the server: `validation._run_worker` starts
 `app/parser/xsd11_worker.py` as a script (`python -I`, empty environment), with
 a wall-clock timeout (`XSD11_TIMEOUT_SECONDS`, 20), CPU and address-space
-limits (`XSD11_MEMORY_MB`, 1024) and at most two workers at a time. The worker
+limits (`XSD11_MEMORY_MB`, 512) and at most two workers at a time. The worker
 loads schema files only from the temp directory (`allow="sandbox"`; absolute
 URLs are mapped onto the copies), and XPath 2.0 as elementpath implements it
 has no function that reads a file or URL. The app itself still never imports

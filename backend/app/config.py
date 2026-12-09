@@ -99,7 +99,10 @@ def load_settings() -> Settings:
         geoip_db_path=os.getenv("GEOIP_DB_PATH", "/tmp/geoip/GeoLite2-Country.mmdb"),
         usage_drain_seconds=float(os.getenv("USAGE_DRAIN_SECONDS", "2")),
         xsd11_timeout_seconds=float(os.getenv("XSD11_TIMEOUT_SECONDS", "20")),
-        xsd11_memory_mb=int(os.getenv("XSD11_MEMORY_MB", "1024")),
+        # Address space of the XSD 1.1 worker. Must leave room for the main process within
+        # the container (Cloud Run: 1 GiB): at 1024 the worker alone could fill it and the
+        # whole instance was OOM-killed (S3, 11/2026). FundsXML4 (12 MB) peaks at ~260 MB RSS.
+        xsd11_memory_mb=int(os.getenv("XSD11_MEMORY_MB", "512")),
         # Must stay below the request timeout of whatever serves the app (Cloud Run: 60 s).
         schema_check_large_timeout_seconds=float(
             os.getenv("SCHEMA_CHECK_LARGE_TIMEOUT_SECONDS", "50")

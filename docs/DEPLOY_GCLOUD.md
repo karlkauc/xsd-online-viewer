@@ -127,7 +127,7 @@ Quelle der Defaults: `backend/app/config.py`. In Cloud Run per
 | `FETCH_TIMEOUT_SECONDS` | `10` | Default beibehalten |
 | `XSD11_TIMEOUT_SECONDS` | `20` | Zeitlimit für die XSD-1.1-Validierung (eigener Prozess) |
 | `SCHEMA_CHECK_LARGE_TIMEOUT_SECONDS` | `50` | Zeitlimit der Schema-Prüfung auf Anforderung (Schemas über 2 MB); muss unter `--timeout` bleiben |
-| `XSD11_MEMORY_MB` | `1024` | Adressraum-Limit des 1.1-Validators (virtuell, nicht RSS); Default beibehalten |
+| `XSD11_MEMORY_MB` | `512` | Adressraum-Limit des 1.1-Validators (virtuell, nicht RSS); muss deutlich unter dem Container-Speicher bleiben, bei 1024 = ganzer Container kam es zu OOM-Kills der Instanz (S3). FundsXML4 braucht ~260 MB |
 | `FETCH_MAX_RESPONSE_MB` | `32` | Default beibehalten (wie `MAX_UPLOAD_MB`; FundsXML4.xsd hat schon über 10 MB) |
 | `FETCH_MAX_REDIRECTS` | `3` | Default beibehalten |
 | `IMPORT_FETCH_BUDGET_SECONDS` | `40` | Zeit für alle Importe eines per URL geladenen Schemas zusammen; muss unter `--timeout` bleiben, sonst lädt die Instanz nach dem 504 weiter |
