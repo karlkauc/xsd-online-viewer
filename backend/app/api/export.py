@@ -43,6 +43,20 @@ router = APIRouter(tags=["export"])
 SCHEMA_EXPIRED = "schema not found or expired"
 
 
+def _content_disposition(kind: str, filename: str) -> str:
+    """A Content-Disposition value that survives any file name (RFC 6266).
+
+    Header values are latin-1, but element and file names come from the
+    schema and may be Cyrillic, Chinese, … — sending them raw made Starlette
+    fail with UnicodeEncodeError (HTTP 500). ``filename`` carries an ASCII
+    stand-in for old clients, ``filename*`` the real name percent-encoded.
+    """
+    fallback = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in filename)
+    if fallback == filename:
+        return f'{kind}; filename="{filename}"'
+    return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+
+
 def _expired(source: str) -> HTTPException:
     """Record and build the 404 for a schema id this instance no longer holds."""
     emit("export", source=source, status="rejected", status_code=404, error_detail=SCHEMA_EXPIRED)
@@ -152,7 +166,7 @@ async def export_sample_xml(
     # validation request it makes next; that is where a bad sample is
     # recorded, and the report is what explains it (app/usage/sample_issue.py).
     headers = {
-        "Content-Disposition": f'inline; filename="{name}-sample.xml"',
+        "Content-Disposition": _content_disposition("inline", f"{name}-sample.xml"),
         "X-Sample-Report": encode_report(report.as_dict()),
         "Access-Control-Expose-Headers": "Content-Disposition, X-Sample-Report, X-Sample-Missing",
     }
@@ -214,8 +228,9 @@ async def export_bundle(schema_id: str) -> Response:
         content=body,
         media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Main-Filename": main.filename,
+            "Content-Disposition": _content_disposition("attachment", filename),
+            # Percent-encoded like X-Sample-Missing: a header is latin-1, a file name need not be.
+            "X-Main-Filename": quote(main.filename),
             "Access-Control-Expose-Headers": "Content-Disposition, X-Main-Filename",
         },
     )
@@ -235,7 +250,7 @@ async def export_formatted_file(schema_id: str, file_id: str) -> Response:
                 content=pretty,
                 media_type="application/xml; charset=utf-8",
                 headers={
-                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Content-Disposition": _content_disposition("attachment", filename),
                 },
             )
     raise HTTPException(status_code=404, detail="file not found in schema")

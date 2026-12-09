@@ -304,3 +304,38 @@ class TestBundleExport:
 
     def test_expired_schema_404(self, client: TestClient) -> None:
         assert client.get("/api/schema/nope/export/bundle").status_code == 404
+
+
+class TestNonAsciiFilenames:
+    """S1: element and file names outside latin-1 broke the response headers (HTTP 500)."""
+
+    XSD = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:element name="Файл" type="xs:string"/>'
+        "</xs:schema>"
+    ).encode()
+
+    def _upload(self, client: TestClient) -> str:
+        response = client.post(
+            "/api/schema/upload",
+            files={"file": ("Схема.xsd", self.XSD, "application/xml")},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["schema_id"]
+
+    def test_sample_for_cyrillic_element(self, client: TestClient) -> None:
+        schema_id = self._upload(client)
+        response = client.get(f"/api/schema/{schema_id}/sample", params={"element": "element:Файл"})
+        assert response.status_code == 200, response.text
+        disposition = response.headers["content-disposition"]
+        assert disposition.startswith('inline; filename="____-sample.xml"')
+        assert "filename*=UTF-8''%D0%A4%D0%B0%D0%B9%D0%BB-sample.xml" in disposition
+
+    def test_bundle_for_cyrillic_file(self, client: TestClient) -> None:
+        schema_id = self._upload(client)
+        response = client.get(f"/api/schema/{schema_id}/export/bundle")
+        assert response.status_code == 200, response.text
+        disposition = response.headers["content-disposition"]
+        assert "filename*=UTF-8''%D0%A1%D1%85%D0%B5%D0%BC%D0%B0.xsd" in disposition
+        assert response.headers["x-main-filename"] == "%D0%A1%D1%85%D0%B5%D0%BC%D0%B0.xsd"

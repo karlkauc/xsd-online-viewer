@@ -40,4 +40,19 @@ describe("fetchSchemaBundle", () => {
     const bundle = await fetchSchemaBundle();
     expect(bundle).toMatchObject({ name: "library-bundle.zip", mainFilename: "schemas/library.xsd" });
   });
+
+  it("decodes non-ASCII names from filename* and X-Main-Filename (S1)", async () => {
+    fetchMock.mockResolvedValue(
+      response(
+        {
+          "content-disposition":
+            "attachment; filename=\"_____-bundle.zip\"; filename*=UTF-8''%D0%A1%D1%85%D0%B5%D0%BC%D0%B0-bundle.zip",
+          "x-main-filename": "xsd/%D0%A1%D1%85%D0%B5%D0%BC%D0%B0.xsd",
+        },
+        "PK",
+      ),
+    );
+    const bundle = await fetchSchemaBundle();
+    expect(bundle).toMatchObject({ name: "Схема-bundle.zip", mainFilename: "xsd/Схема.xsd" });
+  });
 });
