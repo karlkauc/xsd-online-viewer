@@ -20,7 +20,7 @@ const ROOT_SCAN = new RegExp(
   `<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!DOCTYPE[^>]*>|<(${NAME}(?::${NAME})?)`,
   "g",
 );
-const XML_DECL = /^﻿?\s*<\?xml[\s\S]*?\?>\s*/;
+const XML_DECL = /^\uFEFF?\s*<\?xml[\s\S]*?\?>\s*/;
 
 interface Root {
   name: string;
